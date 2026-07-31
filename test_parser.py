@@ -28,6 +28,11 @@ class ParserTests(unittest.TestCase):
     def test_rejects_non_live_frame(self):
         self.assertIsNone(parse_live_frame(b"bad frame"))
 
+    def test_soc_is_big_endian_tenths(self):
+        payload = frame(soc=70.0)
+        self.assertEqual(payload[34:36], bytes.fromhex("02bc"))
+        self.assertEqual(parse_live_frame(payload)["soc"], 70.0)
+
 
 if __name__ == "__main__":
     unittest.main()

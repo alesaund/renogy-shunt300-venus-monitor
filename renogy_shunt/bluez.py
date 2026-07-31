@@ -130,6 +130,13 @@ class BluezShuntClient:
                 )
             except dbus.DBusException:
                 pass
+        if self._signal is not None:
+            try:
+                self._signal.remove()
+            except Exception:
+                pass
+            self._signal = None
+        self._characteristic_path = None
         try:
             self.bus.get_object(BLUEZ, self.path).Disconnect(dbus_interface=DEVICE_INTERFACE)
         except dbus.DBusException:

@@ -1,0 +1,20 @@
+#!/bin/sh
+
+APP_DIR=/data/apps/renogy-shunt300-venus-monitor
+CONFIG="$APP_DIR/config"
+
+if ! test -r "$CONFIG"; then
+    echo "Missing $CONFIG; copy config.example to config and set the BLE address."
+    exit 1
+fi
+
+. "$CONFIG"
+
+if test -z "$RENOGY_SHUNT_ADDRESS"; then
+    echo "RENOGY_SHUNT_ADDRESS is not set in $CONFIG."
+    exit 1
+fi
+
+exec python3 "$APP_DIR/renogy_venus_monitor.py" \
+    --address "$RENOGY_SHUNT_ADDRESS" \
+    --name "${RENOGY_SHUNT_NAME:-Renogy Smart Shunt 300}"
