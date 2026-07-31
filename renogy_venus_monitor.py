@@ -12,6 +12,7 @@ from dbus.mainloop.glib import DBusGMainLoop
 from gi.repository import GLib
 from vedbus import VeDbusService
 
+from renogy_shunt.alarms import high_temperature_alarm, low_temperature_alarm
 from renogy_shunt.bluez import BluezShuntClient
 from renogy_shunt.parser import FrameAssembler, parse_live_frame
 
@@ -27,6 +28,11 @@ def main():
     parser.add_argument("--name", default="Renogy Smart Shunt 300")
     parser.add_argument("--stale-seconds", type=float, default=15.0)
     parser.add_argument("--retry-seconds", type=float, default=10.0)
+    parser.add_argument("--low-temperature-warning", type=float, default=8.0)
+    parser.add_argument("--low-temperature-alarm", type=float, default=3.0)
+    parser.add_argument("--high-temperature-warning", type=float, default=45.0)
+    parser.add_argument("--high-temperature-alarm", type=float, default=50.0)
+    parser.add_argument("--temperature-hysteresis", type=float, default=2.0)
     args = parser.parse_args()
 
     DBusGMainLoop(set_as_default=True)
@@ -47,6 +53,10 @@ def main():
         "/Dc/0/Voltage": None,
         "/Dc/0/Current": None,
         "/Dc/0/Power": None,
+        "/Dc/0/Temperature": None,
+        "/Settings/HasTemperature": 1,
+        "/Alarms/LowTemperature": 0,
+        "/Alarms/HighTemperature": 0,
     }.items():
         service.add_path(path, value)
     service.register()
@@ -68,8 +78,11 @@ def main():
             "/Dc/0/Voltage",
             "/Dc/0/Current",
             "/Dc/0/Power",
+            "/Dc/0/Temperature",
         ):
             service[path] = None
+        service["/Alarms/LowTemperature"] = 0
+        service["/Alarms/HighTemperature"] = 0
         log(reason)
         if client is not None:
             client.close()
@@ -87,7 +100,26 @@ def main():
             service["/Current"] = service["/Dc/0/Current"] = data["current"]
             service["/Dc/0/Power"] = data["power"]
             service["/Soc"] = data["soc"]
-            service["/Temperature"] = data["temperature"]
+            temperature = data["temperature"]
+            service["/Temperature"] = service["/Dc/0/Temperature"] = temperature
+            if temperature is None:
+                service["/Alarms/LowTemperature"] = 0
+                service["/Alarms/HighTemperature"] = 0
+            else:
+                service["/Alarms/LowTemperature"] = low_temperature_alarm(
+                    temperature,
+                    service["/Alarms/LowTemperature"],
+                    warning=args.low_temperature_warning,
+                    alarm=args.low_temperature_alarm,
+                    hysteresis=args.temperature_hysteresis,
+                )
+                service["/Alarms/HighTemperature"] = high_temperature_alarm(
+                    temperature,
+                    service["/Alarms/HighTemperature"],
+                    warning=args.high_temperature_warning,
+                    alarm=args.high_temperature_alarm,
+                    hysteresis=args.temperature_hysteresis,
+                )
             if not service["/Connected"]:
                 service["/Connected"] = 1
                 log("receiving valid BLE telemetry")

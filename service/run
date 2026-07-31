@@ -17,4 +17,9 @@ fi
 
 exec python3 "$APP_DIR/renogy_venus_monitor.py" \
     --address "$RENOGY_SHUNT_ADDRESS" \
-    --name "${RENOGY_SHUNT_NAME:-Renogy Smart Shunt 300}"
+    --name "${RENOGY_SHUNT_NAME:-Renogy Smart Shunt 300}" \
+    --low-temperature-warning "${RENOGY_LOW_TEMPERATURE_WARNING:-8}" \
+    --low-temperature-alarm "${RENOGY_LOW_TEMPERATURE_ALARM:-3}" \
+    --high-temperature-warning "${RENOGY_HIGH_TEMPERATURE_WARNING:-45}" \
+    --high-temperature-alarm "${RENOGY_HIGH_TEMPERATURE_ALARM:-50}" \
+    --temperature-hysteresis "${RENOGY_TEMPERATURE_HYSTERESIS:-2}"
