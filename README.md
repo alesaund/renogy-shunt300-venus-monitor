@@ -11,6 +11,11 @@ The monitor marks telemetry invalid after 15 seconds without a valid BLE frame,
 sets `/Connected` to `0`, and reconnects automatically. It never keeps stale
 SOC, current or power values visible as live data.
 
+Battery temperature is published on `/Dc/0/Temperature`. Conservative default
+alarms are included for LiFePO4 batteries: low-temperature warning/alarm at
+8/3 °C and high-temperature warning/alarm at 45/50 °C, with 2 °C hysteresis.
+The thresholds are configurable in `config`.
+
 ## Tested environment
 
 - Cerbo GX, Venus OS 3.63
@@ -62,6 +67,9 @@ Check the service and its D-Bus values with:
 svstat /service/renogy-shunt-monitor
 dbus -y com.victronenergy.battery.renogy_shunt /Connected GetValue
 dbus -y com.victronenergy.battery.renogy_shunt /Soc GetValue
+dbus -y com.victronenergy.battery.renogy_shunt /Dc/0/Temperature GetValue
+dbus -y com.victronenergy.battery.renogy_shunt /Alarms/LowTemperature GetValue
+dbus -y com.victronenergy.battery.renogy_shunt /Alarms/HighTemperature GetValue
 ```
 
 ## Safety
