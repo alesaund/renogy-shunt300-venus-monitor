@@ -1,6 +1,9 @@
 #!/bin/sh
 
 APP_DIR=/data/apps/renogy-shunt300-venus-monitor
+if ! test -d "$APP_DIR" && test -d /data/apps/renogy-shunt300-venus-ble; then
+    APP_DIR=/data/apps/renogy-shunt300-venus-ble
+fi
 CONFIG="$APP_DIR/config"
 
 if ! test -r "$CONFIG"; then
@@ -22,4 +25,8 @@ exec python3 "$APP_DIR/renogy_venus_monitor.py" \
     --low-temperature-alarm "${RENOGY_LOW_TEMPERATURE_ALARM:-3}" \
     --high-temperature-warning "${RENOGY_HIGH_TEMPERATURE_WARNING:-45}" \
     --high-temperature-alarm "${RENOGY_HIGH_TEMPERATURE_ALARM:-50}" \
-    --temperature-hysteresis "${RENOGY_TEMPERATURE_HYSTERESIS:-2}"
+    --temperature-hysteresis "${RENOGY_TEMPERATURE_HYSTERESIS:-2}" \
+    --temperature-confirm-samples "${RENOGY_TEMPERATURE_CONFIRM_SAMPLES:-3}" \
+    --temperature-jump-threshold "${RENOGY_TEMPERATURE_JUMP_THRESHOLD:-5}" \
+    --temperature-candidate-tolerance "${RENOGY_TEMPERATURE_CANDIDATE_TOLERANCE:-2}" \
+    --alarm-confirm-samples "${RENOGY_ALARM_CONFIRM_SAMPLES:-3}"
