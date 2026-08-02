@@ -16,6 +16,11 @@ alarms are included for LiFePO4 batteries: low-temperature warning/alarm at
 8/3 °C and high-temperature warning/alarm at 45/50 °C, with 2 °C hysteresis.
 The thresholds are configurable in `config`.
 
+Temperature telemetry is protected against isolated BLE errors. Normal changes
+of up to 5 °C are accepted immediately; a larger jump must appear in three
+consistent samples before it is published. Alarm state changes also require
+three consecutive samples. These defaults are configurable in `config`.
+
 ## Tested environment
 
 - Cerbo GX, Venus OS 3.63
@@ -82,7 +87,7 @@ states, or safe charge and discharge limits. Do not use it for DVCC control.
 The parser tests can run without Bluetooth:
 
 ```sh
-python3 -m unittest -v test_parser.py
+python3 -m unittest -v
 ```
 
 ## License

@@ -1,6 +1,6 @@
 import unittest
 
-from renogy_shunt.alarms import high_temperature_alarm, low_temperature_alarm
+from renogy_shunt.alarms import AlarmDebouncer, high_temperature_alarm, low_temperature_alarm
 
 
 class TemperatureAlarmTests(unittest.TestCase):
@@ -21,6 +21,17 @@ class TemperatureAlarmTests(unittest.TestCase):
         self.assertEqual(high_temperature_alarm(48.0, previous=2), 1)
         self.assertEqual(high_temperature_alarm(43.1, previous=1), 1)
         self.assertEqual(high_temperature_alarm(43.0, previous=1), 0)
+
+    def test_alarm_state_requires_three_matching_samples(self):
+        alarm = AlarmDebouncer(3)
+        self.assertEqual(alarm.update(2), 0)
+        self.assertEqual(alarm.update(2), 0)
+        self.assertEqual(alarm.update(2), 2)
+        self.assertEqual(alarm.update(0), 2)
+        self.assertEqual(alarm.update(2), 2)
+        self.assertEqual(alarm.update(0), 2)
+        self.assertEqual(alarm.update(0), 2)
+        self.assertEqual(alarm.update(0), 0)
 
 
 if __name__ == "__main__":

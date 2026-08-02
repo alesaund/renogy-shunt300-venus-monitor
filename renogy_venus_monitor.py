@@ -12,9 +12,10 @@ from dbus.mainloop.glib import DBusGMainLoop
 from gi.repository import GLib
 from vedbus import VeDbusService
 
-from renogy_shunt.alarms import high_temperature_alarm, low_temperature_alarm
+from renogy_shunt.alarms import AlarmDebouncer, high_temperature_alarm, low_temperature_alarm
 from renogy_shunt.bluez import BluezShuntClient
 from renogy_shunt.parser import FrameAssembler, parse_live_frame
+from renogy_shunt.temperature import TemperatureFilter
 
 
 def log(message):
@@ -33,13 +34,17 @@ def main():
     parser.add_argument("--high-temperature-warning", type=float, default=45.0)
     parser.add_argument("--high-temperature-alarm", type=float, default=50.0)
     parser.add_argument("--temperature-hysteresis", type=float, default=2.0)
+    parser.add_argument("--temperature-confirm-samples", type=int, default=3)
+    parser.add_argument("--temperature-jump-threshold", type=float, default=5.0)
+    parser.add_argument("--temperature-candidate-tolerance", type=float, default=2.0)
+    parser.add_argument("--alarm-confirm-samples", type=int, default=3)
     args = parser.parse_args()
 
     DBusGMainLoop(set_as_default=True)
     service = VeDbusService("com.victronenergy.battery.renogy_shunt", register=False)
     for path, value in {
         "/Mgmt/ProcessName": __file__,
-        "/Mgmt/ProcessVersion": "1.1",
+        "/Mgmt/ProcessVersion": "1.2.1",
         "/Mgmt/Connection": "BLE Renogy Smart Shunt 300",
         "/DeviceInstance": 290,
         "/ProductId": 0xFFFF,
@@ -66,6 +71,13 @@ def main():
     last_valid_frame = None
     last_connect_attempt = 0.0
     last_telemetry_log = 0.0
+    temperature_filter = TemperatureFilter(
+        confirmation_samples=args.temperature_confirm_samples,
+        jump_threshold=args.temperature_jump_threshold,
+        candidate_tolerance=args.temperature_candidate_tolerance,
+    )
+    low_alarm_debouncer = AlarmDebouncer(args.alarm_confirm_samples)
+    high_alarm_debouncer = AlarmDebouncer(args.alarm_confirm_samples)
 
     def invalidate(reason):
         nonlocal client, last_valid_frame
@@ -83,6 +95,9 @@ def main():
             service[path] = None
         service["/Alarms/LowTemperature"] = 0
         service["/Alarms/HighTemperature"] = 0
+        temperature_filter.reset()
+        low_alarm_debouncer.reset()
+        high_alarm_debouncer.reset()
         log(reason)
         if client is not None:
             client.close()
@@ -100,25 +115,35 @@ def main():
             service["/Current"] = service["/Dc/0/Current"] = data["current"]
             service["/Dc/0/Power"] = data["power"]
             service["/Soc"] = data["soc"]
-            temperature = data["temperature"]
+            temperature, temperature_event = temperature_filter.update(data["temperature"])
+            if temperature_event:
+                log(temperature_event)
             service["/Temperature"] = service["/Dc/0/Temperature"] = temperature
             if temperature is None:
                 service["/Alarms/LowTemperature"] = 0
                 service["/Alarms/HighTemperature"] = 0
+                low_alarm_debouncer.reset()
+                high_alarm_debouncer.reset()
             else:
-                service["/Alarms/LowTemperature"] = low_temperature_alarm(
+                requested_low_alarm = low_temperature_alarm(
                     temperature,
-                    service["/Alarms/LowTemperature"],
+                    low_alarm_debouncer.state,
                     warning=args.low_temperature_warning,
                     alarm=args.low_temperature_alarm,
                     hysteresis=args.temperature_hysteresis,
                 )
-                service["/Alarms/HighTemperature"] = high_temperature_alarm(
+                requested_high_alarm = high_temperature_alarm(
                     temperature,
-                    service["/Alarms/HighTemperature"],
+                    high_alarm_debouncer.state,
                     warning=args.high_temperature_warning,
                     alarm=args.high_temperature_alarm,
                     hysteresis=args.temperature_hysteresis,
+                )
+                service["/Alarms/LowTemperature"] = low_alarm_debouncer.update(
+                    requested_low_alarm
+                )
+                service["/Alarms/HighTemperature"] = high_alarm_debouncer.update(
+                    requested_high_alarm
                 )
             if not service["/Connected"]:
                 service["/Connected"] = 1
@@ -126,7 +151,9 @@ def main():
             if last_valid_frame - last_telemetry_log >= 60.0:
                 log(
                     "telemetry voltage={voltage:.3f}V current={current:.3f}A "
-                    "power={power:.2f}W soc={soc}".format(**data)
+                    "power={power:.2f}W soc={soc} temperature={temperature}".format(
+                        **data
+                    )
                 )
                 last_telemetry_log = last_valid_frame
 
